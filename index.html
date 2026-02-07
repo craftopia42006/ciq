@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CanteenIQ</title>
+
+<style>
+body{margin:0;font-family:Segoe UI,Arial;background:#fff1f6;color:#4a2c3a}
+header{background:#f9a8d4;padding:16px;text-align:center;font-size:26px;font-weight:700}
+header span{display:block;font-size:32px}
+
+.menu{padding:20px}
+.menu-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+
+.menu-item{
+  background:#fff;border-radius:16px;padding:12px;text-align:center;
+  box-shadow:0 6px 16px rgba(0,0,0,.12);
+  cursor:pointer;position:relative
+}
+.menu-item img{width:100%;height:120px;object-fit:cover;border-radius:12px}
+
+.badge{
+  position:absolute;top:8px;right:8px;background:#f472b6;color:#fff;
+  width:26px;height:26px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:14px;opacity:0
+}
+
+.cart-btn{
+  position:fixed;right:20px;bottom:20px;width:64px;height:64px;
+  border-radius:50%;background:#f472b6;color:#fff;
+  display:flex;align-items:center;justify-content:center;
+  font-size:26px;cursor:pointer
+}
+
+.modal{
+  display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);
+  align-items:center;justify-content:center;z-index:10
+}
+.modal-content{
+  background:#fff;border-radius:18px;padding:20px;
+  width:90%;max-width:420px;text-align:center
+}
+
+button,input{width:100%;padding:10px;margin-top:10px;border-radius:10px;border:1px solid #fbcfe8}
+button{background:#f472b6;color:#fff;border:none;font-weight:600;cursor:pointer}
+
+.payment label{display:block;margin-top:8px;text-align:left}
+
+.suggest{
+  background:#fce7f3;padding:10px;border-radius:10px;
+  margin-top:10px;font-weight:600
+}
+
+/* Confirmation popup */
+#confirmModal .modal-content{
+  max-width:300px;
+}
+.confirm-text{
+  font-size:18px;
+  font-weight:700;
+  color:green;
+  margin-bottom:12px;
+}
+
+.sensors{
+  background:#fff;margin:20px;padding:16px;border-radius:18px;
+  box-shadow:0 6px 16px rgba(0,0,0,.12)
+}
+.bar{background:#fbcfe8;border-radius:10px;height:12px;overflow:hidden}
+.fill{background:#f472b6;height:100%}
+</style>
+</head>
+
+<body>
+<header><span>🍱</span>CanteenIQ – Smart Campus Allocation</header>
+
+<section class="menu">
+  <div class="menu-grid" id="menu"></div>
+</section>
+
+<div class="cart-btn" onclick="openCart()">🛒</div>
+
+<!-- CART MODAL -->
+<div class="modal" id="cartModal">
+  <div class="modal-content" id="cartBox"></div>
+</div>
+
+<!-- CONFIRMATION MODAL -->
+<div class="modal" id="confirmModal">
+  <div class="modal-content">
+    <div class="confirm-text">✅ Your order is confirmed</div>
+    <button onclick="closeConfirm()">OK</button>
+  </div>
+</div>
+
+<section class="sensors" id="sensorBox"></section>
+
+<script>
+// ---------- MENU DATA ----------
+const items=[
+  {name:'Egg Puffs',price:20,img:'images/egg-puffs.png'},
+  {name:'Veg Puffs',price:15,img:'images/veg-puffs.png'},
+  {name:'Chicken Roll',price:30,img:'images/chicken-roll.png'},
+  {name:'Coffee',price:15,img:'images/coffee.png'},
+  {name:'Tea',price:10,img:'images/tea.png'},
+  {name:'Lemonade',price:20,img:'images/lemonade.png'}
+];
+
+let cart={};
+
+let sensors={
+  main:{cap:150,used:80},
+  open:{cap:80,used:35},
+  hall:{cap:40,used:15}
+};
+
+// ---------- RENDER MENU ----------
+const menu=document.getElementById('menu');
+items.forEach(item=>{
+  const d=document.createElement('div');
+  d.className='menu-item';
+  d.innerHTML=`
+    <div class="badge" id="b-${item.name}">0</div>
+    <img src="${item.img}">
+    <h4>${item.name}</h4>
+    <strong>₹${item.price}</strong>`;
+  d.onclick=()=>addItem(item);
+  menu.appendChild(d);
+});
+
+function addItem(item){
+  cart[item.name]=(cart[item.name]||0)+1;
+  const b=document.getElementById('b-'+item.name);
+  b.style.opacity=1;
+  b.innerText=cart[item.name];
+}
+
+// ---------- SMART SUGGESTION ----------
+function suggestPlace(p){
+  if(p<=2) return 'Hallway Seating';
+  if(p<=5) return 'Open Cafeteria';
+  return 'Main Canteen';
+}
+
+// ---------- CART ----------
+function openCart(){
+  let total=0;
+  let html='<h3>Your Cart</h3>';
+
+  for(const k in cart){
+    const i=items.find(x=>x.name===k);
+    const cost=i.price*cart[k];
+    total+=cost;
+    html+=`<p>${k} × ${cart[k]} = ₹${cost}</p>`;
+  }
+
+  html+=`
+    <hr>
+    <strong>Total: ₹${total}</strong>
+
+    <label>People with you</label>
+    <input type="number" min="1" value="1" id="peopleInput">
+
+    <div class="suggest" id="suggestBox"></div>
+
+    <div class="payment">
+      <label><input type="radio" name="pay" value="UPI"> Pay via UPI</label>
+      <label><input type="radio" name="pay" value="Canteen"> Pay at Canteen</label>
+    </div>
+
+    <button onclick="confirmOrder()">Confirm Order</button>
+  `;
+
+  cartBox.innerHTML=html;
+  cartModal.style.display='flex';
+
+  document.getElementById('peopleInput').oninput=updateSuggestion;
+  updateSuggestion();
+}
+
+function updateSuggestion(){
+  const p=parseInt(document.getElementById('peopleInput').value)||1;
+  document.getElementById('suggestBox').innerText=
+    'Suggested place: '+suggestPlace(p);
+}
+
+function confirmOrder(){
+  const payment=document.querySelector('input[name="pay"]:checked');
+  if(!payment){
+    alert('Please select a payment option');
+    return;
+  }
+
+  // Close cart
+  cartModal.style.display='none';
+
+  // Clear cart
+  cart={};
+  document.querySelectorAll('.badge').forEach(b=>{
+    b.innerText='0';
+    b.style.opacity=0;
+  });
+
+  // Show confirmation popup
+  confirmModal.style.display='flex';
+}
+
+function closeConfirm(){
+  confirmModal.style.display='none';
+}
+
+// ---------- LIVE SENSORS ----------
+function renderSensors(){
+  let html='<h3>Live Crowd Sensors</h3>';
+  for(const k in sensors){
+    const s=sensors[k];
+    const per=Math.round((s.used/s.cap)*100);
+    html+=`
+      <p>${k.toUpperCase()} ${s.used}/${s.cap} (${per}%)</p>
+      <div class="bar"><div class="fill" style="width:${per}%"></div></div>`;
+  }
+  sensorBox.innerHTML=html;
+}
+
+function updateSensors(){
+  for(const k in sensors){
+    sensors[k].used+=Math.floor(Math.random()*7-3);
+    sensors[k].used=Math.max(0,Math.min(sensors[k].used,sensors[k].cap));
+  }
+  renderSensors();
+}
+
+renderSensors();
+setInterval(updateSensors,2000);
+</script>
+</body>
+</html>
